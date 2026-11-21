@@ -73,6 +73,42 @@ Xp d g s b sky130_fd_pr__pfet_01v8 l=0.15 w=2.0 nf=1
 
 The continuous Sky130 models use micron-valued `l` and `w` parameters in these examples.
 
+## Sky130 MOS Width Rules In ngspice
+
+Sky130 primitive MOS `w`/`l` values are micron-valued model geometry parameters,
+not arbitrary abstract sizing numbers. The ngspice model selection is bin-based:
+some aesthetically round widths are not valid for every channel length and corner.
+For example, a `sky130_fd_pr__nfet_01v8` device with `l=0.50 w=0.4` can fail in
+ngspice with `could not find a valid modelname`, even though nearby model bins
+such as `w=0.42` exist for other `l` ranges.
+
+When sizing Sky130 MOS devices in ngspice:
+
+- Choose `w` from widths supported by the installed Sky130 model bin files for
+  the relevant primitive and channel length. Useful bins for `nfet_01v8`/`pfet_01v8`
+  commonly include values such as `0.42`, `0.55`, `0.64`, `0.84`, `1.0`, `2.0`,
+  `3.0`, `5.0`, and `7.0` um, with some short-channel-specific bins such as
+  `1.12`, `1.26`, `1.65`, and `1.68` um.
+- Use integer `m` to get the desired total effective width: with `nf=1`,
+  `W_total ~= w * m`. Prefer integer or near-integer total widths when that does
+  not disturb the design bias.
+- Keep `nf=1` unless the exact Sky130/ngspice primitive behavior has been
+  revalidated for the target device. In this flow, `nf` is not a safe substitute
+  for multiplying current; use `m` for parallel copies.
+- Do not mechanically rewrite a working wide device as many very narrow fingers.
+  Moving from a wide model bin to `0.42`/`0.84`/`1.0` um fingers changes the model
+  bin, parasitics, gm/ro, bias point, and CMFB behavior. Preserve the original
+  effective width and operating point first, then re-run OP, loop gain,
+  transient settling, noise, PVT, and mismatch checks after any geometry rewrite.
+
+To inspect the model bins in a local Volare install:
+
+```bash
+PDK_ROOT="$(volare path)/volare/sky130/versions/$(volare output --pdk sky130)"
+rg -n "W =|L =" "$PDK_ROOT/sky130A/libs.ref/sky130_fd_pr/spice/sky130_fd_pr__nfet_01v8__tt.corner.spice"
+rg -n "W =|L =" "$PDK_ROOT/sky130A/libs.ref/sky130_fd_pr/spice/sky130_fd_pr__pfet_01v8__tt_discrete.corner.spice"
+```
+
 ## Included Smoke Examples
 
 - `run_sky130_mos_iv_pvt_mc.py`: NMOS Id-Vgs smoke across `tt/ff/ss/fs/sf` plus MC current spread.
