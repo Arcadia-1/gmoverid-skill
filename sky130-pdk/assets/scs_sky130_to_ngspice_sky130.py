@@ -125,6 +125,34 @@ def convert_source(name: str, nodes: list[str], master: str, params: dict[str, s
             params.pop("delay", "0"),
         ]
         pieces.append("SIN(" + " ".join(emit_value(v) for v in vals) + ")")
+    elif source_type == "pwl":
+        wave = params.pop("wave", "")
+        vals = [emit_value(v) for v in wave.split(",") if v]
+        if len(vals) < 4 or len(vals) % 2:
+            raise SystemExit(f"pwl source {name} needs comma-separated time,value pairs")
+        pieces.append("PWL(" + " ".join(vals) + ")")
+    elif source_type == "trrandom":
+        vals = [
+            params.pop("randtype", params.pop("typecode", "2")),
+            params.pop("ts", "1n"),
+            params.pop("td", "0"),
+            params.pop("param1", "1"),
+            params.pop("param2", "0"),
+        ]
+        pieces.append("TRRANDOM(" + " ".join(emit_value(v) for v in vals) + ")")
+    elif source_type == "trnoise":
+        vals = [
+            params.pop("na", "0"),
+            params.pop("nt", "0"),
+            params.pop("nalpha", "0"),
+            params.pop("namp", "0"),
+            params.pop("rtsam", "0"),
+            params.pop("rtscapt", "0"),
+            params.pop("rtsemt", "0"),
+        ]
+        while vals and emit_value(vals[-1]) == "0":
+            vals.pop()
+        pieces.append("TRNOISE(" + " ".join(emit_value(v) for v in vals) + ")")
     elif source_type != "dc":
         raise SystemExit(f"unsupported source type={source_type}")
     if dc_value is None and mag is None and source_type == "dc":
@@ -251,6 +279,12 @@ def convert_statement(
         if key not in params:
             raise SystemExit(f"{master} {name} missing {key}=")
         return [f"{spice_name(letter, name)} {' '.join(nodes)} {emit_value(params[key])}"]
+    if master == "bsource":
+        if "v" in params:
+            return [f"{spice_name('B', name)} {' '.join(nodes)} V={emit_value(params['v'])}"]
+        if "i" in params:
+            return [f"{spice_name('B', name)} {' '.join(nodes)} I={emit_value(params['i'])}"]
+        raise SystemExit(f"bsource {name} missing v= or i=")
     param_text = " ".join(f"{k}={emit_value(v)}" for k, v in params.items())
     return [f"{spice_name('X', name)} {' '.join(nodes)} {master} {param_text}".rstrip()]
 
